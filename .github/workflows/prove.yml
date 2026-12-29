@@ -1,0 +1,29 @@
+name: prove
+on: { push: { branches: ['prove/**'] } }
+permissions: { contents: read }
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 3 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - name: New tests with the fix
+        run: npx vitest run tests/runner-turn-limit-output.test.ts
+        working-directory: packages/core
+      - name: New tests without the fix
+        if: always()
+        run: |
+          cp packages/core/src/agent/runner.ts /tmp/fixed.ts
+          git show fa213b8117a884b1d3d31a3139ce0942cbc6174c:packages/core/src/agent/runner.ts > packages/core/src/agent/runner.ts || { git fetch -q --depth 1 https://github.com/open-multi-agent/open-multi-agent.git fa213b8117a884b1d3d31a3139ce0942cbc6174c; git show FETCH_HEAD:packages/core/src/agent/runner.ts > packages/core/src/agent/runner.ts; }
+          (cd packages/core && npx vitest run tests/runner-turn-limit-output.test.ts) || true
+          cp /tmp/fixed.ts packages/core/src/agent/runner.ts
+      - run: npm run lint
+        if: always()
+      - run: npm test
+        if: always()
+      - run: npm run test:zod3 -w @open-multi-agent/core
+        if: always()
